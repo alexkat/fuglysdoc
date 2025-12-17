@@ -41,6 +41,8 @@ error BadURI();
 error EmptyURI();
 error ZeroQty();
 error BadRoyalty();
+error SaleNotEnded();
+error NothingToMint();
 
 contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
     using Strings for uint256;
@@ -91,7 +93,7 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
     bytes32 public merkleRootPRIVATEReserved;
 
     mapping(uint256 => uint256) private _privateIndexByToken; // tokenId -> imageIndex+1 (0 = not reserved)
-    mapping(uint256 => bool) public privateImageClaimed;      // imageIndex -> claimed
+    mapping(uint256 => bool) public privateImageClaimed; // imageIndex -> claimed
     uint256 public privateClaimedCount;
 
     /* ───────────── TEAM pool ───────────── */
@@ -104,7 +106,7 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
 
     /* ───────────── URIs ───────────── */
     string public placeholderURI; // e.g. https://ipfs.fuglys.art/meta/hidden.json
-    string public baseURI_;       // must end with "/", e.g. https://ipfs.fuglys.art/meta/
+    string public baseURI_; // must end with "/", e.g. https://ipfs.fuglys.art/meta/
 
     /* ───────────── Royalty ───────────── */
     uint96 public royaltyBps;
@@ -135,7 +137,8 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
     }
 
     modifier supplyCheck(uint256 qty) {
-        if (_nextTokenId() - _startTokenId() + qty > MAX_SUPPLY) revert SoldOut();
+        if (_nextTokenId() - _startTokenId() + qty > MAX_SUPPLY)
+            revert SoldOut();
         _;
     }
 
@@ -211,21 +214,35 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
         merkleRootPRIVATEReserved = privateReservedRoot;
     }
 
-    function setPhases(bool team_, bool private_, bool wl_, bool pub_) external onlyManagerOrOwner {
+    function setPhases(
+        bool team_,
+        bool private_,
+        bool wl_,
+        bool pub_
+    ) external onlyManagerOrOwner {
         phaseTEAM = team_;
         phasePRIVATE = private_;
         phaseWL = wl_;
         phasePUB = pub_;
     }
 
-    function setPrices(uint256 teamP, uint256 privateP, uint256 wlP, uint256 pubP) external onlyManagerOrOwner {
+    function setPrices(
+        uint256 teamP,
+        uint256 privateP,
+        uint256 wlP,
+        uint256 pubP
+    ) external onlyManagerOrOwner {
         priceTEAM = teamP;
         pricePRIVATE = privateP;
         priceWL = wlP;
         pricePUB = pubP;
     }
 
-    function setCaps(uint256 privateCap, uint256 wlCap, uint256 pubCap) external onlyManagerOrOwner {
+    function setCaps(
+        uint256 privateCap,
+        uint256 wlCap,
+        uint256 pubCap
+    ) external onlyManagerOrOwner {
         privateWalletCap = privateCap;
         wlWalletCap = wlCap;
         pubWalletCap = pubCap;
@@ -235,10 +252,15 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
         teamPoolCap = cap;
     }
 
-    function setPlaceholderURI(string calldata uri) external onlyManagerOrOwner {
+    function setPlaceholderURI(
+        string calldata uri
+    ) external onlyManagerOrOwner {
         if (bytes(uri).length == 0) revert EmptyURI();
         placeholderURI = uri;
-        emit BatchMetadataUpdate(_startTokenId(), _startTokenId() + MAX_SUPPLY - 1);
+        emit BatchMetadataUpdate(
+            _startTokenId(),
+            _startTokenId() + MAX_SUPPLY - 1
+        );
     }
 
     function setBaseURI(string calldata uri) external onlyManagerOrOwner {
@@ -247,12 +269,20 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
         baseURI_ = uri;
 
         if (revealed) {
-            emit BatchMetadataUpdate(_startTokenId(), _startTokenId() + MAX_SUPPLY - 1);
+            emit BatchMetadataUpdate(
+                _startTokenId(),
+                _startTokenId() + MAX_SUPPLY - 1
+            );
         }
     }
 
-    function pause() external onlyManagerOrOwner { paused = true; }
-    function unpause() external onlyManagerOrOwner { paused = false; }
+    function pause() external onlyManagerOrOwner {
+        paused = true;
+    }
+
+    function unpause() external onlyManagerOrOwner {
+        paused = false;
+    }
 
     /* ───────────── Reveal ───────────── */
     function reveal(uint256 seed) external onlyManagerOrOwner {
@@ -263,17 +293,25 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
         randomSeed = seed;
         revealed = true;
 
-        emit BatchMetadataUpdate(_startTokenId(), _startTokenId() + MAX_SUPPLY - 1);
+        emit BatchMetadataUpdate(
+            _startTokenId(),
+            _startTokenId() + MAX_SUPPLY - 1
+        );
     }
 
     /* ───────────── tokenURI ───────────── */
-    function tokenURI(uint256 tokenId) public view override returns (string memory) {
+    function tokenURI(
+        uint256 tokenId
+    ) public view override returns (string memory) {
         if (!_exists(tokenId)) revert URIQuery();
         if (!revealed) return placeholderURI;
 
         uint256 stored = _privateIndexByToken[tokenId];
         if (stored != 0) {
-            return string(abi.encodePacked(baseURI_, (stored - 1).toString(), ".json"));
+            return
+                string(
+                    abi.encodePacked(baseURI_, (stored - 1).toString(), ".json")
+                );
         }
 
         uint256 idx = perm.permutedIndexSkipPrefix(
@@ -288,7 +326,11 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
     }
 
     /* ───────────── TEAM allowlist mint ───────────── */
-    function mintTEAM(uint256 qty, uint256 maxAllowed, bytes32[] calldata proof)
+    function mintTEAM(
+        uint256 qty,
+        uint256 maxAllowed,
+        bytes32[] calldata proof
+    )
         external
         payable
         whenNotPaused
@@ -319,7 +361,10 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
     }
 
     /* ───────────── PRIVATE reserved (named) mint ───────────── */
-    function claimPRIVATE(uint256 imageIndex, bytes32[] calldata proof)
+    function claimPRIVATE(
+        uint256 imageIndex,
+        bytes32[] calldata proof
+    )
         external
         payable
         whenNotPaused
@@ -351,7 +396,11 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
     }
 
     /* ───────────── PRIVATE allowlist mint ───────────── */
-    function mintPRIVATE(uint256 qty, uint256 maxAllowed, bytes32[] calldata proof)
+    function mintPRIVATE(
+        uint256 qty,
+        uint256 maxAllowed,
+        bytes32[] calldata proof
+    )
         external
         payable
         whenNotPaused
@@ -379,7 +428,11 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
     }
 
     /* ───────────── WL allowlist mint ───────────── */
-    function mintWL(uint256 qty, uint256 maxAllowed, bytes32[] calldata proof)
+    function mintWL(
+        uint256 qty,
+        uint256 maxAllowed,
+        bytes32[] calldata proof
+    )
         external
         payable
         whenNotPaused
@@ -407,7 +460,9 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
     }
 
     /* ───────────── Public mint ───────────── */
-    function mintPublic(uint256 qty)
+    function mintPublic(
+        uint256 qty
+    )
         external
         payable
         whenNotPaused
@@ -424,6 +479,25 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
         _safeMint(msg.sender, qty);
 
         _forwardETH();
+    }
+
+    /* ───────────── Finalize: mint remainder to treasury (one tx) ───────────── */
+    function mintRemainderToTreasury()
+        external
+        onlyManagerOrOwner
+        nonReentrant
+    {
+        // Require all sale phases closed
+        if (phaseTEAM || phasePRIVATE || phaseWL || phasePUB)
+            revert SaleNotEnded();
+
+        uint256 minted = _nextTokenId() - _startTokenId(); // count already minted
+        if (minted >= MAX_SUPPLY) revert NothingToMint();
+
+        uint256 qty = MAX_SUPPLY - minted;
+
+        // Batch mint (ERC721A) in one transaction
+        _safeMint(treasury, qty);
     }
 
     /* ───────────── Helpers ───────────── */
@@ -446,15 +520,15 @@ contract Fuglys is ERC721A, ERC2981, Ownable, IEIP4906 {
         return a < b ? a : b;
     }
 
-    function supportsInterface(bytes4 interfaceId)
-        public
-        view
-        override(ERC721A, ERC2981)
-        returns (bool)
-    {
-        return ERC721A.supportsInterface(interfaceId) || ERC2981.supportsInterface(interfaceId);
+    function supportsInterface(
+        bytes4 interfaceId
+    ) public view override(ERC721A, ERC2981) returns (bool) {
+        return
+            ERC721A.supportsInterface(interfaceId) ||
+            ERC2981.supportsInterface(interfaceId);
     }
 
     receive() external payable {}
+
     fallback() external payable {}
 }
